@@ -55,7 +55,7 @@ macro_rules! pam_hooks {
             ) -> PamResultCode {
                 unsafe {
                     $crate::macros::invoke_hook(pamh, argc, argv, |pamh, args| {
-                        super::$ident::acct_mgmt(pamh, args, flags as PamFlag)
+                        <super::$ident as PamHooks>::acct_mgmt(pamh, args, flags as PamFlag)
                     })
                 }
             }
@@ -69,7 +69,7 @@ macro_rules! pam_hooks {
             ) -> PamResultCode {
                 unsafe {
                     $crate::macros::invoke_hook(pamh, argc, argv, |pamh, args| {
-                        super::$ident::sm_authenticate(pamh, args, flags as PamFlag)
+                        <super::$ident as PamHooks>::sm_authenticate(pamh, args, flags as PamFlag)
                     })
                 }
             }
@@ -83,7 +83,7 @@ macro_rules! pam_hooks {
             ) -> PamResultCode {
                 unsafe {
                     $crate::macros::invoke_hook(pamh, argc, argv, |pamh, args| {
-                        super::$ident::sm_chauthtok(pamh, args, flags as PamFlag)
+                        <super::$ident as PamHooks>::sm_chauthtok(pamh, args, flags as PamFlag)
                     })
                 }
             }
@@ -97,7 +97,7 @@ macro_rules! pam_hooks {
             ) -> PamResultCode {
                 unsafe {
                     $crate::macros::invoke_hook(pamh, argc, argv, |pamh, args| {
-                        super::$ident::sm_close_session(pamh, args, flags as PamFlag)
+                        <super::$ident as PamHooks>::sm_close_session(pamh, args, flags as PamFlag)
                     })
                 }
             }
@@ -111,7 +111,7 @@ macro_rules! pam_hooks {
             ) -> PamResultCode {
                 unsafe {
                     $crate::macros::invoke_hook(pamh, argc, argv, |pamh, args| {
-                        super::$ident::sm_open_session(pamh, args, flags as PamFlag)
+                        <super::$ident as PamHooks>::sm_open_session(pamh, args, flags as PamFlag)
                     })
                 }
             }
@@ -125,7 +125,7 @@ macro_rules! pam_hooks {
             ) -> PamResultCode {
                 unsafe {
                     $crate::macros::invoke_hook(pamh, argc, argv, |pamh, args| {
-                        super::$ident::sm_setcred(pamh, args, flags as PamFlag)
+                        <super::$ident as PamHooks>::sm_setcred(pamh, args, flags as PamFlag)
                     })
                 }
             }
@@ -335,7 +335,7 @@ pub mod test {
 
         // Success: no arguments
         let empty: [*const c_char; 0] = [];
-        assert!(unsafe { super::extract_argv(&empty) }.unwrap().is_empty());
+        assert_eq!(unsafe { super::extract_argv(&empty) }, Ok(vec![]));
 
         // Success: all elements are valid
         let valid: [*const c_char; 2] = [c"first".as_ptr(), c"second".as_ptr()];

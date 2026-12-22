@@ -23,9 +23,13 @@ pub fn authenticate(
 ) -> Result<bool> {
     let now = SystemTime::now();
     for identity in agent.list_identities()? {
-        if filter.filter(&identity) {
+        if filter.filter(&identity, principal) {
             if let Certificate(cert) = &identity
-                && !validate_cert(cert, now, principal)
+                && !(if filter.strict() {
+                    validate_cert(cert, now, principal)
+                } else {
+                    check_cert_time_validity(cert, now)
+                })
             {
                 info!("Cert not valid, skipping");
                 continue;
@@ -127,6 +131,17 @@ fn validate_cert(cert: &ssh_key::Certificate, when: SystemTime, principal: &str)
     true
 }
 
+fn check_cert_time_validity(cert: &ssh_key::Certificate, when: SystemTime) -> bool {
+    let Ok(now) = when.duration_since(UNIX_EPOCH) else {
+        return false;
+    };
+    cert.validate_at(
+        now.as_secs(),
+        vec![&cert.signature_key().fingerprint(HashAlg::Sha256)],
+    )
+    .is_ok()
+}
+
 #[cfg(test)]
 mod test {
     use crate::auth::{validate_cert, validate_sk_signature};
@@ -208,6 +223,103 @@ mod test {
         }
         let wrong_algorithm = Signature::new(Algorithm::Ed25519, vec![0; 64])?;
         assert!(validate_sk_signature(&identity, &wrong_algorithm).is_err());
+        Ok(())
+    }
+
+    fn st(timestamp: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(timestamp)
+    }
+}
+
+#[cfg(test)]
+mod main_compat_tests {
+    use crate::SSHAgent;
+    use crate::auth::{authenticate, check_cert_time_validity};
+    use crate::filter::IdentityFilter;
+    use crate::test::{CERT_STR, data};
+    use anyhow::Result;
+    use signature::Signer;
+    use ssh_agent_client_rs::Identity;
+    use ssh_key::{Certificate, PrivateKey, Signature, certificate};
+    use std::path::Path;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    /// An agent holding cert_key, presenting the given identities for it
+    struct CertAgent {
+        key: PrivateKey,
+        identities: Vec<Identity<'static>>,
+    }
+
+    impl CertAgent {
+        fn new(identities: Vec<Identity<'static>>) -> Result<Self> {
+            let key = PrivateKey::from_openssh(crate::test::private_key("cert_key"))?;
+            Ok(Self { key, identities })
+        }
+    }
+
+    impl SSHAgent for CertAgent {
+        fn list_identities(&mut self) -> ssh_agent_client_rs::Result<Vec<Identity<'static>>> {
+            Ok(self.identities.clone())
+        }
+
+        fn sign<'a>(
+            &mut self,
+            _key: impl Into<Identity<'a>>,
+            data: &[u8],
+        ) -> ssh_agent_client_rs::Result<Signature> {
+            Ok(self.key.key_data().sign(data))
+        }
+    }
+
+    /// A user cert for cert_key with principal "principal", signed by ca_key and valid for an
+    /// hour around now
+    fn current_cert() -> Result<Identity<'static>> {
+        let cert_key = PrivateKey::from_openssh(crate::test::private_key("cert_key"))?;
+        let ca_key = PrivateKey::from_openssh(crate::test::private_key("ca_key"))?;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+        let mut cert_builder =
+            certificate::Builder::new(vec![42; 16], cert_key.public_key(), now - 3600, now + 3600)?;
+        cert_builder.valid_principal("principal")?;
+        Ok(cert_builder.sign(&ca_key)?.into())
+    }
+
+    #[test]
+    fn test_authenticate_with_cert() -> Result<()> {
+        let filter = IdentityFilter::from_authorized_file(Path::new(data!("authorized_keys")))?;
+        let expired: Identity = Certificate::from_openssh(CERT_STR)?.into();
+
+        // the expired cert is skipped and the current one is used
+        let agent = CertAgent::new(vec![expired.clone(), current_cert()?])?;
+        assert!(authenticate(&filter, agent, "principal")?);
+
+        // only an expired cert: no usable identity
+        let agent = CertAgent::new(vec![expired])?;
+        assert!(!authenticate(&filter, agent, "principal")?);
+
+        // the current cert, but for a user that is not one of its principals
+        let agent = CertAgent::new(vec![current_cert()?])?;
+        assert!(!authenticate(&filter, agent, "another")?);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_check_cert_time_validity() -> Result<()> {
+        let cert = Certificate::from_openssh(CERT_STR)?;
+        // within validity: 2025-07-15 12:00:00
+        assert!(check_cert_time_validity(&cert, st(1752577200)));
+        // too early: 2025-06-15 12:00:00
+        assert!(!check_cert_time_validity(&cert, st(1749985200)));
+        // too late: 2025-08-15 12:00:00
+        assert!(!check_cert_time_validity(&cert, st(1755255600)));
+
+        // let's change a byte and check if the signature verification fails
+        let mut bytes = CERT_STR.as_bytes().to_vec();
+        bytes[90] = 0x42;
+        let cert = Certificate::from_openssh(&String::from_utf8_lossy(bytes.as_slice()))?;
+        // within validity: 2025-07-15 12:00:00 but the data is scrambled
+        assert!(!check_cert_time_validity(&cert, st(1752577200)));
+
         Ok(())
     }
 

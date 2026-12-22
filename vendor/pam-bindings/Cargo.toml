@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.85"
 name = "pam-bindings"
-version = "0.3.0"
+version = "0.4.0"
 authors = [
     "Anthony Nowell <anowell@gmail.com>",
     "Lukas Velikov <velikovlukas@gmail.com>",

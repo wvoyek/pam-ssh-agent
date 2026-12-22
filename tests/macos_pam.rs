@@ -60,7 +60,7 @@ fn serve(listener: UnixListener, mode: &str) {
             }
             13 if mode == "denied" => response.push(5),
             13 => {
-                let mut request = &request[1..];
+                let mut request = ssh_encoding::Decoder::new(&request[1..]).unwrap();
                 let _key = Vec::<u8>::decode(&mut request).unwrap();
                 let message = Vec::<u8>::decode(&mut request).unwrap();
                 let signature: Signature = key.key_data().sign(&message);
