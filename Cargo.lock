@@ -769,8 +769,6 @@ dependencies = [
 [[package]]
 name = "pam-bindings"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3ce3dcb02544725c63eb27f7e3f256983d25f464aa3720241ce9fd530874eef"
 dependencies = [
  "libc",
  "zeroize",
@@ -785,6 +783,7 @@ dependencies = [
  "env_logger",
  "getrandom",
  "hostname",
+ "libc",
  "log",
  "openssl",
  "p256",

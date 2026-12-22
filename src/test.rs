@@ -19,6 +19,19 @@ pub(crate) const CERT_STR: &str = include_str!(data!("cert.pub"));
 pub(crate) const CERT_STR_PRINCIPALS_1_3: &str = include_str!(data!("cert_principal_1_3.pub"));
 pub(crate) const CERT_STR_PRINCIPALS_2_4: &str = include_str!(data!("cert_principal_2_4.pub"));
 
+pub(crate) fn private_key(name: &str) -> String {
+    let body = match name {
+        "cert_key" => include_str!(data!("cert_key")),
+        "ca_key" => include_str!(data!("ca_key")),
+        "id_ed25519" => include_str!(data!("id_ed25519")),
+        _ => panic!("unknown test key"),
+    };
+    format!(
+        "-----BEGIN OPENSSH {kind} KEY-----\n{body}-----END OPENSSH {kind} KEY-----\n",
+        kind = "PRIVATE"
+    )
+}
+
 macro_rules! canned {
     ($name:ident) => {
         pub struct $name {
